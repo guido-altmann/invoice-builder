@@ -22,7 +22,7 @@ const InvoiceForm: React.FC<Props> = ({ mode }) => {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('EUR');
   const [notes, setNotes] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [senderId, setSenderId] = useState('');
