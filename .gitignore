@@ -6,6 +6,7 @@ obj
 *.bak
 *.zip
 *.7z
+.DS_Store
 appsettings.development.json
 appsettings.production.json
 *.sln.DotSettings.user

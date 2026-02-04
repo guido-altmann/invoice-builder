@@ -1,14 +1,14 @@
 services:
-  shipping-modular-monolith:
-    image: shipping-modular-monolith
-    container_name: shipping-modular-monolith
+  shipping-invoice-builder:
+    image: shipping-invoice-builder
+    container_name: shipping-invoice-builder
     build:
       context: .
-      dockerfile: ./ModularMonolith.Host/Dockerfile
+      dockerfile: ./InvoiceBuilder.Host/Dockerfile
     ports:
-      - "5000:8080"
+      - "50000:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_ENVIRONMENT=Development
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_EXPORTER_OTLP_HEADERS=X-Seq-ApiKey=abcde12345
@@ -17,7 +17,7 @@ services:
       - docker-web
 
   postgres:
-    image: postgres:latest
+    image: arm64v8/postgres:latest
     container_name: postgres
     environment:
       - TZ
