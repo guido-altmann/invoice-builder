@@ -1,0 +1,432 @@
+= Querschnittliche Konzepte
+
+[[section-concepts]]
+
+== Domain Model
+
+=== Ubiquitous Language
+
+Das System verwendet eine einheitliche Fachsprache:
+
+[cols="1,2,2" options="header"]
+|===
+|Begriff |Bedeutung |Kontext
+
+|Invoice
+|Rechnung mit Positionen, Summen und Status
+|Invoices Module
+
+|Customer
+|Rechnungsempfänger mit Adressdaten
+|Invoices Module
+
+|Sender
+|Rechnungssteller / Absender
+|Invoices Module
+
+|User
+|Systembenutzer mit Authentifizierung
+|Users Module
+
+|Role
+|Benutzerrolle (Admin, User)
+|Users Module
+
+|Line Item
+|Rechnungsposition mit Menge und Preis
+|Invoices Module
+|===
+
+=== Entity Base Classes
+
+Alle Entities verwenden gemeinsame Basis-Patterns:
+
+[source,csharp]
+----
+public abstract class Entity
+{
+    public Guid Id { get; protected set; }
+}
+
+public interface IAuditableEntity
+{
+    DateTime CreatedAt { get; set; }
+    DateTime? UpdatedAt { get; set; }
+    string? CreatedBy { get; set; }
+    string? UpdatedBy { get; set; }
+}
+----
+
+== Persistierung
+
+=== Entity Framework Core Konfiguration
+
+*Convention over Configuration:*
+
+* Tabellennamen: snake_case (via EFCore.NamingConventions)
+* Primary Keys: `Id` Property wird automatisch erkannt
+* Foreign Keys: Navigation Properties werden automatisch gemappt
+* Timestamps: `IAuditableEntity` wird automatisch befüllt
+
+*Migrations:*
+
+[source,bash]
+----
+# Migration erstellen
+dotnet ef migrations add MigrationName \
+  --project ModuleName.Infrastructure \
+  --startup-project InvoiceBuilder.Host
+
+# Migration anwenden
+dotnet ef database update \
+  --project ModuleName.Infrastructure \
+  --startup-project InvoiceBuilder.Host
+----
+
+*Concurrency:*
+
+* Optimistic Locking via `[Timestamp]` oder `RowVersion` Columns
+* EF Core wirft `DbUpdateConcurrencyException` bei Konflikten
+
+=== Connection String Management
+
+* Development: Aus `appsettings.json`
+* Production: Aus Umgebungsvariablen oder Secret Manager
+
+== Validierung
+
+=== FluentValidation
+
+Alle Requests werden mit FluentValidation validiert:
+
+[source,csharp]
+----
+public class CreateInvoiceValidator
+    : AbstractValidator<CreateInvoiceRequest>
+{
+    public CreateInvoiceValidator()
+    {
+        RuleFor(x => x.CustomerId)
+            .NotEmpty()
+            .WithMessage("Kunde ist erforderlich");
+
+        RuleFor(x => x.Items)
+            .NotEmpty()
+            .WithMessage("Mind. eine Position erforderlich");
+
+        RuleFor(x => x.InvoiceDate)
+            .LessThanOrEqualTo(DateTime.UtcNow)
+            .WithMessage("Datum darf nicht in der Zukunft liegen");
+    }
+}
+----
+
+*Validierungs-Strategie:*
+
+* Validierung erfolgt im Endpoint vor Handler-Aufruf
+* Fehler werden als `ValidationProblemDetails` (RFC 7807) zurückgegeben
+* Business Rules werden im Domain Model validiert
+
+== Fehlerbehandlung
+
+=== Result Pattern
+
+Ersetzt Exceptions für Business Logic Fehler:
+
+[source,csharp]
+----
+public class Result<T>
+{
+    public bool IsError { get; }
+    public T Value { get; }
+    public Error[] Errors { get; }
+
+    public static Result<T> Success(T value)
+        => new(value, false, Array.Empty<Error>());
+
+    public static Result<T> Failure(params Error[] errors)
+        => new(default!, true, errors);
+}
+
+public record Error(string Code, string Message);
+----
+
+*Verwendung:*
+
+[source,csharp]
+----
+var result = await handler.HandleAsync(request, ct);
+if (result.IsError)
+{
+    return result.Errors.ToProblem(); // 400/404/etc.
+}
+return Results.Ok(result.Value); // 200
+----
+
+=== Global Exception Handler
+
+Für unerwartete Fehler:
+
+[source,csharp]
+----
+public class GlobalExceptionHandler : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext context,
+        Exception exception,
+        CancellationToken ct)
+    {
+        // Log Exception
+        // Return ProblemDetails
+        return true;
+    }
+}
+----
+
+== Sicherheit
+
+=== Authentifizierung
+
+*JWT Bearer Tokens:*
+
+* Access Token: Kurze Lebensdauer (15 min)
+* Refresh Token: Lange Lebensdauer (7 Tage)
+* Token Storage: LocalStorage im Frontend
+
+*Token-Struktur:*
+
+[source,json]
+----
+{
+  "sub": "user-id",
+  "email": "user@example.com",
+  "role": "Admin",
+  "exp": 1234567890,
+  "iss": "InvoiceBuilder",
+  "aud": "InvoiceBuilder"
+}
+----
+
+=== Autorisierung
+
+*Policy-Based Authorization:*
+
+[source,csharp]
+----
+app.MapGet("/api/admin/users", GetUsers)
+   .RequireAuthorization("AdminOnly");
+----
+
+*Role-Based:*
+
+[source,csharp]
+----
+[Authorize(Roles = "Admin")]
+----
+
+=== Passwort-Sicherheit
+
+* *Hashing:* ASP.NET Core Identity mit bcrypt
+* *Komplexitätsanforderungen:* Min. 8 Zeichen, Großbuchstaben, Zahlen
+* *Rate Limiting:* Schutz gegen Brute-Force (geplant)
+
+=== Security Headers
+
+[source,csharp]
+----
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.Add("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.Add("X-Frame-Options", "DENY");
+    context.Response.Headers.Add("X-XSS-Protection", "1; mode=block");
+    await next();
+});
+----
+
+== Logging & Observability
+
+=== Structured Logging
+
+*Serilog Konfiguration:*
+
+[source,json]
+----
+{
+  "Serilog": {
+    "MinimumLevel": {
+      "Default": "Debug",
+      "Override": {
+        "Microsoft": "Information"
+      }
+    },
+    "WriteTo": [
+      { "Name": "Console" },
+      {
+        "Name": "Seq",
+        "Args": {
+          "serverUrl": "http://seq:5341"
+        }
+      }
+    ]
+  }
+}
+----
+
+*Log Levels:*
+
+* *Verbose/Debug:* Entwicklung
+* *Information:* Wichtige Business Events
+* *Warning:* Potentielle Probleme
+* *Error:* Fehler, die behandelt werden konnten
+* *Fatal:* Kritische Fehler, System nicht nutzbar
+
+=== Distributed Tracing
+
+*OpenTelemetry Integration:*
+
+[source,csharp]
+----
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddNpgsql()
+        .AddOtlpExporter());
+----
+
+*Trace Context:* W3C Trace Context Standard
+
+*Custom Activities:*
+
+[source,csharp]
+----
+using var activity = ActivitySource.StartActivity("GeneratePdf");
+activity?.SetTag("invoice.id", invoiceId);
+activity?.SetTag("invoice.total", total);
+----
+
+=== Metrics (geplant)
+
+* Request Rate, Latency
+* Database Query Performance
+* PDF Generation Duration
+* Error Rate by Endpoint
+
+== Testing
+
+=== Unit Tests
+
+* *Framework:* xUnit
+* *Mocking:* NSubstitute
+* *Assertions:* FluentAssertions
+
+*Struktur:*
+
+[source,csharp]
+----
+public class InvoiceTests
+{
+    [Fact]
+    public void Calculate_Total_WithVat_ShouldBeCorrect()
+    {
+        // Arrange
+        var invoice = new Invoice(...);
+
+        // Act
+        var total = invoice.CalculateTotal();
+
+        // Assert
+        total.Should().Be(119.00m); // 100 + 19% VAT
+    }
+}
+----
+
+=== Integration Tests
+
+* *Framework:* xUnit + WebApplicationFactory
+* *Database:* Testcontainers mit PostgreSQL
+* *Data Reset:* Respawn für saubere Test-Isolation
+
+*Beispiel:*
+
+[source,csharp]
+----
+public class InvoiceEndpointsTests : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres;
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public async Task InitializeAsync()
+    {
+        await _postgres.StartAsync();
+        // Setup Test Database
+    }
+
+    [Fact]
+    public async Task CreateInvoice_ReturnsCreated()
+    {
+        // Arrange
+        var client = _factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/invoices", dto);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+}
+----
+
+=== Architektur-Tests
+
+* *Framework:* NetArchTest
+* *Regeln:*
+  - Domain darf keine Abhängigkeit zu Infrastructure haben
+  - Features dürfen keine anderen Module referenzieren
+  - Handler müssen IHandler implementieren
+
+[source,csharp]
+----
+[Fact]
+public void Domain_Should_Not_Depend_On_Infrastructure()
+{
+    var result = Types.InAssembly(DomainAssembly)
+        .Should()
+        .NotHaveDependencyOn("Infrastructure")
+        .GetResult();
+
+    result.IsSuccessful.Should().BeTrue();
+}
+----
+
+== Konfigurationsmanagement
+
+=== appsettings.json Struktur
+
+[source,json]
+----
+{
+  "ConnectionStrings": {
+    "Postgres": "Server=localhost;..."
+  },
+  "AuthConfiguration": {
+    "Key": "secret-key",
+    "Issuer": "InvoiceBuilder",
+    "Audience": "InvoiceBuilder"
+  },
+  "Serilog": { ... },
+  "OTEL_EXPORTER_OTLP_ENDPOINT": "http://jaeger:4318"
+}
+----
+
+=== Environment-Specific Settings
+
+* `appsettings.json` - Basis-Konfiguration
+* `appsettings.Development.json` - Development-Overrides
+* `appsettings.Production.json` - Production-Overrides
+* Umgebungsvariablen überschreiben JSON-Werte
+
+=== Secrets Management
+
+* Development: User Secrets (`dotnet user-secrets`)
+* Production: Environment Variables oder Cloud Secret Stores

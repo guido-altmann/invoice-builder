@@ -1,0 +1,441 @@
+= Architekturentscheidungen
+
+[[section-design-decisions]]
+
+== Übersicht
+
+Dieses Kapitel dokumentiert wichtige Architekturentscheidungen (Architecture Decision Records - ADRs).
+
+== ADR-001: Modular Monolith statt Microservices
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Das System benötigt klare Modulgrenzen für Wartbarkeit, aber der initiale Scope ist überschaubar.
+Microservices bringen operationelle Komplexität (Service Mesh, Distributed Transactions, etc.).
+
+*Entscheidung:*
+
+Wir bauen einen Modular Monolith mit klaren Modulgrenzen und der Option, später zu Microservices zu migrieren.
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Einfacheres Deployment (ein Artefakt)
+* Einfacheres Debugging (ein Prozess)
+* Keine Netzwerk-Latenz zwischen Modulen
+* ACID-Transaktionen über Module hinweg möglich
+* Geringere Infrastruktur-Komplexität
+
+❌ *Nachteile:*
+
+* Alle Module müssen in gleicher Sprache geschrieben sein
+* Skalierung nur als Ganzes möglich
+* Längere Build-Zeiten mit wachsender Codebasis
+
+*Migration Path:*
+
+Falls später Microservices benötigt werden:
+
+1. Domain Events sind bereits vorhanden → können zu Message Queue migriert werden
+2. Module sind bereits isoliert → können extrahiert werden
+3. Klare Schnittstellen → können zu REST/gRPC APIs werden
+
+== ADR-002: Vertical Slice Architecture statt Layered Architecture
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Traditionelle Layered Architecture (Controller → Service → Repository → Database) führt zu:
+
+* Änderungen über viele Dateien verteilt
+* Schwierigkeit, Feature-Scope zu verstehen
+* Unnötige Abstraktionen (Generic Repositories)
+
+*Entscheidung:*
+
+Features werden als vertikale Slices organisiert. Jedes Feature enthält alle benötigten Layers.
+
+*Struktur:*
+
+[source]
+----
+Features/
+  CreateInvoice/
+    CreateInvoice.Endpoint.cs   # HTTP Layer
+    CreateInvoice.Handler.cs    # Business Logic
+    CreateInvoice.Validators.cs # Validation
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Hohe Kohäsion - alles für ein Feature an einem Ort
+* Einfaches Löschen - Feature = ein Ordner
+* Weniger Abhängigkeiten zwischen Features
+* Bessere Verständlichkeit
+
+❌ *Nachteile:*
+
+* Code-Duplikation zwischen Features (bewusst akzeptiert)
+* Weniger "elegante" Abstraktionen
+* Erfordert Umdenken für Entwickler mit Layer-Background
+
+== ADR-003: Kein MediatR
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+MediatR ist populär für CQRS und Entkopplung. Es fügt aber eine Abstraktionsebene hinzu:
+
+* Runtime-Resolving statt Compile-Time
+* Schlechtere IDE-Unterstützung (Go-to-Definition)
+* Versteckte Abhängigkeiten
+
+*Entscheidung:*
+
+Wir verwenden explizite Handler-Interfaces statt MediatR.
+
+*Implementierung:*
+
+[source,csharp]
+----
+// Feature-spezifisches Interface
+internal interface ICreateInvoiceHandler : IHandler
+{
+    Task<Result<Invoice>> HandleAsync(
+        CreateInvoiceRequest request,
+        CancellationToken ct);
+}
+
+// Endpoint injiziert Handler direkt
+app.MapPost("/api/invoices", async (
+    CreateInvoiceRequest request,
+    ICreateInvoiceHandler handler) =>
+{
+    return await handler.HandleAsync(request, ct);
+});
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Explizite Abhängigkeiten
+* Bessere IDE-Unterstützung
+* Einfacher zu verstehen
+* Kein "Magic"
+
+❌ *Nachteile:*
+
+* Mehr Boilerplate (jedes Feature braucht Interface)
+* Keine Pipeline Behaviors (muss anders gelöst werden)
+* Weniger DRY (jedes Interface ist spezifisch)
+
+== ADR-004: Kein Repository Pattern
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Das Repository Pattern abstrahiert Datenzugriff. Entity Framework Core ist bereits eine Abstraktion
+über die Datenbank und bietet:
+
+* `DbSet<T>` als Repository
+* `DbContext` als Unit of Work
+* Change Tracking
+* LINQ-Queries
+
+*Entscheidung:*
+
+Handler injizieren `DbContext` direkt statt Repository-Interfaces.
+
+*Implementierung:*
+
+[source,csharp]
+----
+internal class CreateInvoiceHandler
+{
+    private readonly InvoicesDbContext _context;
+
+    public CreateInvoiceHandler(InvoicesDbContext context)
+        => _context = context;
+
+    public async Task<Result<Invoice>> HandleAsync(...)
+    {
+        var invoice = new Invoice(...);
+        _context.Invoices.Add(invoice);
+        await _context.SaveChangesAsync(ct);
+        return Result.Success(invoice);
+    }
+}
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Weniger Code (keine Repository-Klassen)
+* Bessere Query-Optimierung (LINQ direkt)
+* EF Core Features direkt nutzbar (Include, AsNoTracking)
+* Testbar mit InMemory-Provider oder Testcontainers
+
+❌ *Nachteile:*
+
+* EF Core-Abhängigkeit im Handler (statt Interface)
+* Migrations zu anderem ORM aufwändiger
+* Keine abstrakte "Query"-Methode
+
+== ADR-005: Result Pattern statt Exceptions
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Exceptions für Business Logic Fehler haben Nachteile:
+
+* Performance-Overhead
+* Kontrollfluss über Exceptions schwer nachvollziehbar
+* Kein Compiler-Zwang zur Fehlerbehandlung
+
+*Entscheidung:*
+
+Business Logic Fehler werden als `Result<T>` zurückgegeben.
+
+*Implementierung:*
+
+[source,csharp]
+----
+public class Result<T>
+{
+    public bool IsError { get; }
+    public T Value { get; }
+    public Error[] Errors { get; }
+}
+
+// Verwendung
+var result = await handler.HandleAsync(request, ct);
+if (result.IsError)
+{
+    return Results.Problem(...);
+}
+return Results.Ok(result.Value);
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Explizite Fehlerbehandlung
+* Bessere Performance (keine Exception-Stack)
+* Type-Safe Errors
+* Zwingt zu bewusster Fehlerbehandlung
+
+❌ *Nachteile:*
+
+* Mehr Boilerplate (if-Checks)
+* Exceptions müssen weiter für unerwartete Fehler verwendet werden
+* Zwei Fehlerbehandlungs-Mechanismen im Code
+
+== ADR-006: FluentValidation statt Data Annotations
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Data Annotations sind einfach, aber limitiert:
+
+* Validierungs-Logik auf DTOs verteilt
+* Schwer testbar
+* Keine Abhängigkeit zu Services möglich
+
+*Entscheidung:*
+
+FluentValidation für alle Input-Validierung.
+
+*Implementierung:*
+
+[source,csharp]
+----
+public class CreateInvoiceValidator
+    : AbstractValidator<CreateInvoiceRequest>
+{
+    public CreateInvoiceValidator(ICustomerRepository repo)
+    {
+        RuleFor(x => x.CustomerId)
+            .NotEmpty()
+            .MustAsync(async (id, ct) =>
+                await repo.ExistsAsync(id, ct))
+            .WithMessage("Kunde existiert nicht");
+    }
+}
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Testbare Validierungs-Klassen
+* Dependency Injection in Validators
+* Async Validierung möglich
+* Bessere Fehlermeldungen
+
+❌ *Nachteile:*
+
+* Mehr Klassen (je Validator eine Datei)
+* Keine Swagger-Integration out-of-the-box
+* Komplexer als Data Annotations
+
+== ADR-007: Manual Mapping statt AutoMapper
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+AutoMapper automatisiert DTO ↔ Entity Mapping. Nachteile:
+
+* Runtime-Fehler bei Fehlkonfiguration
+* Schwer zu debuggen
+* Performance-Overhead
+* Implizite Mappings schwer nachvollziehbar
+
+*Entscheidung:*
+
+Explizites Mapping in Handler oder Endpoint.
+
+*Implementierung:*
+
+[source,csharp]
+----
+var invoice = new Invoice
+{
+    CustomerId = request.CustomerId,
+    InvoiceDate = request.InvoiceDate,
+    Items = request.Items.Select(i => new LineItem
+    {
+        Description = i.Description,
+        Quantity = i.Quantity,
+        UnitPrice = i.UnitPrice
+    }).ToList()
+};
+----
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Compile-Time Safety
+* Einfach zu debuggen
+* Explizit sichtbar was gemappt wird
+* Keine Konfiguration nötig
+
+❌ *Nachteile:*
+
+* Mehr Code (jedes Mapping explizit)
+* Potentielle Code-Duplikation
+* Änderungen an Entity erfordern Mapping-Updates
+
+== ADR-008: JWT statt Session Cookies
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Authentifizierung kann über Sessions (Server-State) oder JWT (Stateless) erfolgen.
+
+*Entscheidung:*
+
+JWT Bearer Tokens für Authentifizierung.
+
+*Implementierung:*
+
+* Access Token: Kurze Lebensdauer (15 min)
+* Refresh Token: In Datenbank gespeichert, kann revoked werden
+* Tokens im LocalStorage des Browsers
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Stateless → Load Balancing einfach
+* Kein Session-Store nötig
+* Mobile Apps können gleiche Tokens nutzen
+* CORS-friendly
+
+❌ *Nachteile:*
+
+* Token-Revokation komplexer (Blacklist nötig)
+* Token-Size größer als Session-Cookie
+* XSS-Risiko (LocalStorage)
+
+*Mitigation:*
+
+* Kurze Access Token Lebensdauer
+* Refresh Token in DB mit Revokation
+* HTTP-Only Cookies für Refresh Token (geplant)
+
+== ADR-009: PostgreSQL statt NoSQL
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Rechnungssystem benötigt relationale Daten (Customer → Invoice → LineItems) und Transaktionen.
+
+*Entscheidung:*
+
+PostgreSQL als primäre Datenbank.
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* ACID-Transaktionen
+* Relationale Queries
+* Bewährte Technologie
+* EF Core Support
+
+❌ *Nachteile:*
+
+* Vertikale Skalierung limitiert
+* Migrations bei Schema-Änderungen
+* Komplexer als Key-Value Stores
+
+*Erweiterung:*
+
+PostgreSQL bietet JSONB für flexible Datenstrukturen falls nötig.
+
+== ADR-010: Docker Compose statt Kubernetes
+
+*Status:* Akzeptiert
+
+*Kontext:*
+
+Deployment-Plattform für Development und einfache Production Setups.
+
+*Entscheidung:*
+
+Docker Compose für Orchestrierung.
+
+*Konsequenzen:*
+
+✅ *Vorteile:*
+
+* Einfaches Setup
+* Schneller Einstieg für Entwickler
+* Ausreichend für kleine bis mittlere Deployments
+
+❌ *Nachteile:*
+
+* Keine Auto-Scaling
+* Kein Self-Healing
+* Single-Host Limitation
+
+*Migration Path:*
+
+Container-Images können später zu Kubernetes migriert werden.

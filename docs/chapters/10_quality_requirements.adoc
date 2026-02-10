@@ -1,0 +1,501 @@
+= Qualitätsanforderungen
+
+[[section-quality-scenarios]]
+
+== Qualitätsbaum
+
+[plantuml, quality-tree, svg]
+----
+@startmindmap
+* Qualität
+
+** Wartbarkeit (Prio 1)
+*** Modulare Struktur
+*** Klare Abhängigkeiten
+*** Convention over Configuration
+
+** Verständlichkeit (Prio 2)
+*** Vertical Slices
+*** Explizite Handler
+*** Dokumentation
+
+** Testbarkeit (Prio 3)
+*** Unit Tests
+*** Integration Tests
+*** Testcontainers
+
+** Beobachtbarkeit (Prio 4)
+*** Strukturiertes Logging
+*** Distributed Tracing
+*** Metrics
+
+** Sicherheit (Prio 5)
+*** JWT Authentifizierung
+*** Input Validierung
+*** Passwort-Hashing
+
+** Performance
+*** Async/Await
+*** Connection Pooling
+*** Caching (geplant)
+
+** Zuverlässigkeit
+*** Fehlerbehandlung
+*** Health Checks
+*** Graceful Shutdown
+
+@endmindmap
+----
+
+== Qualitätsszenarien
+
+=== Wartbarkeit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-M-1
+|*Feature hinzufügen*
+
+|Stimulus
+|Entwickler soll neues Feature "Export zu Excel" implementieren
+
+|Quelle
+|Produktmanager
+
+|Artefakt
+|Invoices Module
+
+|Umgebung
+|Development
+
+|Antwort
+|Entwickler erstellt neuen Feature-Ordner, implementiert Handler, Endpoint und Validator
+
+|Metrik
+|Feature kann in unter 2 Stunden implementiert werden ohne bestehende Features zu ändern
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-M-2
+|*Modul austauschen*
+
+|Stimulus
+|PDF-Generierung soll von IronPDF zu einer anderen Bibliothek migriert werden
+
+|Quelle
+|Tech Lead
+
+|Artefakt
+|Invoices.Infrastructure
+
+|Umgebung
+|Refactoring
+
+|Antwort
+|Entwickler erstellt neue Implementation von `IInvoicePdfGenerator`
+
+|Metrik
+|Migration betrifft nur Infrastructure-Projekt. Keine Änderungen in Features nötig. Fertig in unter 4 Stunden.
+|===
+
+=== Verständlichkeit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-U-1
+|*Onboarding neuer Entwickler*
+
+|Stimulus
+|Neuer Entwickler soll Feature "Rechnung stornieren" verstehen
+
+|Quelle
+|Tech Lead
+
+|Artefakt
+|Gesamtsystem
+
+|Umgebung
+|Onboarding
+
+|Antwort
+|Entwickler liest CLAUDE.md, findet Feature-Ordner, versteht Ablauf durch Endpoint → Handler → Domain
+
+|Metrik
+|Entwickler versteht Feature-Struktur in unter 30 Minuten und kann eigenes Feature implementieren
+|===
+
+=== Testbarkeit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-T-1
+|*Unit Test für Handler*
+
+|Stimulus
+|Handler-Logik soll getestet werden
+
+|Quelle
+|Entwickler
+
+|Artefakt
+|CreateInvoiceHandler
+
+|Umgebung
+|Development
+
+|Antwort
+|Entwickler mockt Dependencies (DbContext, Services) und testet Handler isoliert
+
+|Metrik
+|Test läuft in unter 100ms. Test-Coverage > 80%.
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-T-2
+|*Integration Test mit echter DB*
+
+|Stimulus
+|Endpoint soll End-to-End getestet werden
+
+|Quelle
+|Entwickler
+
+|Artefakt
+|Invoice Endpoints
+
+|Umgebung
+|CI/CD Pipeline
+
+|Antwort
+|Testcontainer startet PostgreSQL, Test sendet HTTP Request, validiert Response und DB-State
+
+|Metrik
+|Test läuft in unter 5 Sekunden inkl. Container-Start
+|===
+
+=== Beobachtbarkeit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-O-1
+|*Fehler debuggen*
+
+|Stimulus
+|Benutzer meldet Fehler bei Rechnung-Erstellung
+
+|Quelle
+|Support Team
+
+|Artefakt
+|Gesamtsystem
+
+|Umgebung
+|Production
+
+|Antwort
+|DevOps öffnet Seq, sucht nach Invoice-ID, findet Fehler-Log mit Stack Trace und Context
+
+|Metrik
+|Fehlerursache kann in unter 10 Minuten identifiziert werden
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-O-2
+|*Performance-Problem finden*
+
+|Stimulus
+|API-Response ist langsam (> 2s)
+
+|Quelle
+|Monitoring Alert
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production
+
+|Antwort
+|DevOps öffnet Jaeger, findet Trace, identifiziert langsame Database Query
+
+|Metrik
+|Bottleneck wird in unter 15 Minuten gefunden
+|===
+
+=== Sicherheit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-S-1
+|*Unautorisierter Zugriff*
+
+|Stimulus
+|Angreifer versucht ohne Token auf `/api/invoices` zuzugreifen
+
+|Quelle
+|Internet
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production
+
+|Antwort
+|API antwortet mit 401 Unauthorized. Kein Zugriff auf Daten.
+
+|Metrik
+|100% der geschützten Endpoints validieren JWT Token
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-S-2
+|*SQL Injection Versuch*
+
+|Stimulus
+|Angreifer sendet SQL-Code in Request-Parametern
+
+|Quelle
+|Internet
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production
+
+|Antwort
+|EF Core parametrisiert Query. FluentValidation validiert Input. Kein SQL wird ausgeführt.
+
+|Metrik
+|Keine erfolgreichen SQL Injection Attacken
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-S-3
+|*Passwort-Leak*
+
+|Stimulus
+|Datenbank-Backup wird gestohlen
+
+|Quelle
+|Angreifer
+
+|Artefakt
+|PostgreSQL Datenbank
+
+|Umgebung
+|Production
+
+|Antwort
+|Passwörter sind mit bcrypt gehasht. Angreifer kann Passwörter nicht wiederherstellen.
+
+|Metrik
+|Passwörter sind nicht im Klartext. Hashing-Algorithmus ist State-of-the-Art.
+|===
+
+=== Performance
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-P-1
+|*API Response Zeit*
+
+|Stimulus
+|Benutzer ruft GET /api/invoices/{id} auf
+
+|Quelle
+|Web Browser
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production, normale Last
+
+|Antwort
+|API antwortet mit Invoice-Daten
+
+|Metrik
+|Response Zeit < 200ms (P95), < 500ms (P99)
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-P-2
+|*PDF-Generierung*
+
+|Stimulus
+|Benutzer erstellt Rechnung mit PDF
+
+|Quelle
+|Web Browser
+
+|Artefakt
+|PDF Generator Service
+
+|Umgebung
+|Production
+
+|Antwort
+|PDF wird generiert und zurückgegeben
+
+|Metrik
+|PDF-Generierung < 3 Sekunden für Standard-Rechnung
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-P-3
+|*Concurrent Requests*
+
+|Stimulus
+|100 gleichzeitige Benutzer erstellen Rechnungen
+
+|Quelle
+|Load Test
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production, Peak Load
+
+|Antwort
+|System verarbeitet alle Requests
+
+|Metrik
+|Durchsatz: > 50 Requests/Sekunde. Fehlerrate < 0.1%.
+|===
+
+=== Zuverlässigkeit
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-R-1
+|*Datenbank-Verbindung verloren*
+
+|Stimulus
+|PostgreSQL ist temporär nicht erreichbar
+
+|Quelle
+|Infrastruktur
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production
+
+|Antwort
+|API gibt 503 Service Unavailable zurück. Retry-After Header ist gesetzt.
+
+|Metrik
+|System erholt sich automatisch wenn DB wieder erreichbar ist. Keine Daten gehen verloren.
+|===
+
+[cols="1,3" options="header"]
+|===
+|Szenario |Beschreibung
+
+|*ID:* QS-R-2
+|*Ungültige Eingabedaten*
+
+|Stimulus
+|Benutzer sendet ungültige Invoice-Daten (z.B. negatives Datum)
+
+|Quelle
+|Web Browser
+
+|Artefakt
+|Backend API
+
+|Umgebung
+|Production
+
+|Antwort
+|Validierung schlägt fehl, API gibt 400 Bad Request mit klaren Fehlermeldungen
+
+|Metrik
+|System bleibt stabil. Fehler werden geloggt. Entwickler können Muster erkennen.
+|===
+
+== Metriken
+
+[cols="1,2,1,1" options="header"]
+|===
+|Qualitätsmerkmal |Metrik |Zielwert |Aktuell
+
+|Performance
+|API Response Zeit (P95)
+|< 200ms
+|tbd
+
+|Performance
+|API Response Zeit (P99)
+|< 500ms
+|tbd
+
+|Zuverlässigkeit
+|Uptime
+|> 99%
+|tbd
+
+|Zuverlässigkeit
+|Fehlerrate
+|< 0.1%
+|tbd
+
+|Sicherheit
+|Security Scan (Critical)
+|0 Issues
+|tbd
+
+|Wartbarkeit
+|Cyclomatic Complexity (Durchschnitt)
+|< 10
+|tbd
+
+|Testbarkeit
+|Code Coverage
+|> 80%
+|tbd
+
+|Testbarkeit
+|Test Execution Time
+|< 5 min
+|tbd
+|===

@@ -1,0 +1,139 @@
+= Lösungsstrategie
+
+[[section-solution-strategy]]
+
+== Überblick
+
+Die Lösungsstrategie basiert auf einem *Modular Monolith* mit *Vertical Slice Architecture*.
+Diese Kombination ermöglicht modulare Entwicklung mit klaren Grenzen, ohne die Komplexität von Microservices.
+
+== Architekturansatz
+
+[cols="1,3" options="header"]
+|===
+|Entscheidung |Begründung
+
+|Modular Monolith
+|Alle Module in einem Deployment. Vereinfacht Entwicklung, Debugging und Deployment. Migration zu Microservices später möglich.
+
+|Vertical Slices
+|Features sind in sich geschlossen (Endpoint → Handler → Datenbank). Reduziert Abhängigkeiten zwischen Code-Artefakten.
+
+|Clean Architecture Prinzipien
+|Domain ist unabhängig von Infrastructure. Ermöglicht einfaches Testen und Austausch von Implementierungen.
+
+|Minimal APIs
+|Moderne, performante ASP.NET Core APIs ohne Controller-Overhead. Direkte Zuordnung von Endpoints zu Handlern.
+
+|Direct EF Core Usage
+|Keine Repository-Abstraktion. EF Core bietet bereits Unit of Work. Reduziert unnötige Abstraktionsebenen.
+|===
+
+== Zerlegung in Module
+
+Das System ist in fachliche Module zerlegt:
+
+[plantuml, module-structure, svg]
+----
+@startuml
+package "Invoice Builder Host" {
+  package "Users Module" {
+    [Users.Domain]
+    [Users.Features]
+    [Users.Infrastructure]
+  }
+
+  package "Invoices Module" {
+    [Invoices.Domain]
+    [Invoices.Features]
+    [Invoices.Infrastructure]
+  }
+
+  package "Common" {
+    [Common.Domain]
+    [Common.Application]
+    [Common.Infrastructure]
+    [Common.API]
+  }
+}
+
+[Users.Features] --> [Users.Domain]
+[Users.Features] --> [Users.Infrastructure]
+[Users.Infrastructure] --> [Users.Domain]
+
+[Invoices.Features] --> [Invoices.Domain]
+[Invoices.Features] --> [Invoices.Infrastructure]
+[Invoices.Infrastructure] --> [Invoices.Domain]
+
+[Users.Features] --> [Common.Domain]
+[Invoices.Features] --> [Common.Domain]
+[Users.Infrastructure] --> [Common.Infrastructure]
+[Invoices.Infrastructure] --> [Common.Infrastructure]
+
+@enduml
+----
+
+=== Modulabhängigkeiten
+
+* Module dürfen *Common*-Packages referenzieren
+* Module dürfen *NICHT* andere Module direkt referenzieren
+* Kommunikation zwischen Modulen erfolgt über *Domain Events*
+* Jedes Modul hat eine eigene Datenbank-Schema (logische Trennung)
+
+== Qualitätsziele erreichen
+
+[cols="1,3" options="header"]
+|===
+|Qualitätsziel |Maßnahme
+
+|Wartbarkeit
+|• Vertical Slices reduzieren Abhängigkeiten +
+• Klare Modulgrenzen +
+• Convention over Configuration
+
+|Verständlichkeit
+|• Einheitliche Feature-Struktur +
+• Explizite Handler-Interfaces +
+• Keine "magischen" Frameworks (kein MediatR, AutoMapper)
+
+|Testbarkeit
+|• Module sind isoliert testbar +
+• Testcontainers für Integration Tests +
+• Dependency Injection für alle Abhängigkeiten
+
+|Beobachtbarkeit
+|• Strukturiertes Logging mit Serilog +
+• Distributed Tracing mit OpenTelemetry +
+• Zentralisierte Log-Aggregation mit Seq
+
+|Sicherheit
+|• JWT-basierte Authentifizierung +
+• ASP.NET Core Identity für Benutzerverwaltung +
+• Passwort-Hashing mit bcrypt +
+• Input-Validierung mit FluentValidation
+|===
+
+== Technologie-Entscheidungen
+
+=== Backend
+
+* *.NET 10:* Aktuelle LTS-Version mit Best Performance
+* *Minimal APIs:* Weniger Boilerplate als Controller
+* *Entity Framework Core:* Etabliertes ORM mit Migration-Support
+* *FluentValidation:* Ausdrucksstarke, testbare Validierung
+* *Result Pattern:* Explizite Fehlerbehandlung ohne Exceptions
+
+=== Frontend
+
+* *React 19:* Moderne UI-Bibliothek mit großem Ecosystem
+* *TypeScript:* Type-Safety im Frontend
+* *Vite:* Schnelle Development Experience
+* *Zustand:* Einfaches State Management ohne Boilerplate
+* *Tailwind CSS:* Utility-First CSS Framework
+
+=== Infrastructure
+
+* *Docker Compose:* Einfaches Multi-Container-Setup
+* *PostgreSQL:* Robuste relationale Datenbank
+* *Seq:* Beste-in-Klasse strukturiertes Logging
+* *Jaeger:* Standard für Distributed Tracing

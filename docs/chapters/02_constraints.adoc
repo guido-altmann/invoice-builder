@@ -1,0 +1,69 @@
+= Randbedingungen
+
+[[section-architecture-constraints]]
+
+== Technische Randbedingungen
+
+[cols="1,2" options="header"]
+|===
+|Randbedingung |Erläuterung
+
+|.NET 10.0
+|Aktuellste LTS-Version von .NET mit modernen Sprachfeatures (C# 13)
+
+|PostgreSQL
+|Relationale Datenbank für alle Module. Unterstützt JSONB und erweiterte Datentypen.
+
+|Docker & Docker Compose
+|Deployment-Plattform für Development und Production. Alle Services laufen containerisiert.
+
+|React 19
+|Frontend-Framework mit modernen Hooks und Concurrent Features
+
+|Vite
+|Build-Tool für schnelle Entwicklung und optimierte Production-Builds
+
+|Entity Framework Core 10
+|ORM für Datenzugriff, Migrations und Datenbankabstraktion
+|===
+
+== Organisatorische Randbedingungen
+
+[cols="1,2" options="header"]
+|===
+|Randbedingung |Erläuterung
+
+|Entwicklungsprozess
+|Agile Entwicklung mit kurzen Iterationen. Code Reviews sind verpflichtend.
+
+|Versionskontrolle
+|Git mit Feature-Branch-Workflow. Main-Branch ist geschützt.
+
+|Open Source
+|Projekt steht unter Open-Source-Lizenz und dient als Template für andere Entwickler
+
+|Dokumentation
+|Architekturentscheidungen werden in CLAUDE.md und Arc42-Dokumentation festgehalten
+|===
+
+== Konventionen
+
+[cols="1,2" options="header"]
+|===
+|Konvention |Erläuterung
+
+|Code Style
+|EditorConfig definiert einheitlichen Code-Style. Analyzer erzwingen Regeln (Meziantou, SonarAnalyzer, Roslynator).
+
+|Warnings as Errors
+|Alle Compiler-Warnungen werden als Fehler behandelt
+
+|Nullable Reference Types
+|Aktiviert für alle Projekte. Null-Safety wird durch den Compiler erzwungen.
+
+|Naming Conventions
+|C#: PascalCase für Types/Methods, camelCase für Parameter. Datenbank: snake_case für Tabellen/Spalten.
+
+|Async/Await
+|Alle I/O-Operationen sind asynchron. Synchrone Varianten werden nicht verwendet.
+|===

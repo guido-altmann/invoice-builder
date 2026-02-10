@@ -1,0 +1,515 @@
+= Risiken und technische Schulden
+
+[[section-technical-risks]]
+
+== Risiken
+
+=== R-001: IronPDF Lizenzabhängigkeit
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|IronPDF ist eine kommerzielle Bibliothek mit Trial-Lizenz. Bei Ablauf funktioniert PDF-Generierung nicht mehr.
+
+|Wahrscheinlichkeit
+|Hoch (Trial läuft am 05.03.2026 ab)
+
+|Auswirkung
+|Kritisch - Kern-Feature nicht verfügbar
+
+|Mitigation
+|• Lizenz vor Ablauf erwerben +
+• Alternative evaluieren (QuestPDF, PuppeteerSharp) +
+• Abstraktion `IInvoicePdfGenerator` ermöglicht Austausch
+
+|Status
+|Offen
+
+|Verantwortlich
+|Projektleitung
+|===
+
+=== R-002: Single Point of Failure - PostgreSQL
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|Bei Ausfall der PostgreSQL-Datenbank ist das gesamte System nicht verfügbar.
+
+|Wahrscheinlichkeit
+|Mittel
+
+|Auswirkung
+|Kritisch - Kompletter System-Ausfall
+
+|Mitigation
+|• PostgreSQL Replication (Primary-Replica Setup) +
+• Regelmäßige Backups +
+• Health Checks und Monitoring +
+• Automatische Failover-Strategie (bei Cloud-Deployment)
+
+|Status
+|Akzeptiert (für Development), Mitigation geplant (für Production)
+
+|Verantwortlich
+|DevOps Team
+|===
+
+=== R-003: JWT Token Storage im LocalStorage
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|JWT Tokens im LocalStorage sind anfällig für XSS-Attacken. JavaScript kann Tokens auslesen.
+
+|Wahrscheinlichkeit
+|Mittel (wenn XSS-Schwachstelle existiert)
+
+|Auswirkung
+|Hoch - Token-Diebstahl, Session Hijacking
+
+|Mitigation
+|• Content Security Policy (CSP) Headers +
+• Input Sanitization (React escaped standardmäßig) +
+• Kurze Access Token Lebensdauer (15 min) +
+• HTTP-Only Cookies für Refresh Token (geplant)
+
+|Status
+|Teilweise mitigiert, Verbesserung geplant
+
+|Verantwortlich
+|Security Team
+|===
+
+=== R-004: Fehlende Rate Limiting
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|API-Endpoints sind nicht gegen Brute-Force oder DoS-Attacken geschützt.
+
+|Wahrscheinlichkeit
+|Hoch (bei öffentlicher Verfügbarkeit)
+
+|Auswirkung
+|Hoch - System-Überlastung, Brute-Force auf Login
+
+|Mitigation
+|• ASP.NET Core Rate Limiting Middleware +
+• CAPTCHA für Login-Endpoint +
+• IP-basiertes Rate Limiting +
+• Load Balancer mit DDoS-Schutz
+
+|Status
+|Offen (geplant für v2.0)
+
+|Verantwortlich
+|Backend Team
+|===
+
+=== R-005: Keine Datenbank-Backups
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|Bei Datenverlust (Hardware-Fehler, Bug) können Daten nicht wiederhergestellt werden.
+
+|Wahrscheinlichkeit
+|Niedrig (bei Cloud-Hosting), Mittel (bei On-Premise)
+
+|Auswirkung
+|Kritisch - Datenverlust
+
+|Mitigation
+|• Automatische tägliche Backups +
+• Backup-Retention (min. 30 Tage) +
+• Backup-Tests (Restore-Prozess validieren) +
+• Point-in-Time Recovery
+
+|Status
+|Offen
+
+|Verantwortlich
+|DevOps Team
+|===
+
+=== R-006: Secrets in appsettings.json
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|Sensitive Daten (DB-Passwörter, JWT Secret, IronPDF-Lizenz) stehen in appsettings.json im Repository.
+
+|Wahrscheinlichkeit
+|Hoch (bereits vorhanden)
+
+|Auswirkung
+|Kritisch - Credential Leak
+
+|Mitigation
+|• Secrets in Umgebungsvariablen auslagern +
+• .NET User Secrets für Development +
+• Azure Key Vault / AWS Secrets Manager für Production +
+• Secrets aus Git-History entfernen
+
+|Status
+|*Kritisch - Sofortige Maßnahme erforderlich*
+
+|Verantwortlich
+|Security Team
+|===
+
+=== R-007: Fehlende Tests
+
+[cols="1,3" options="header"]
+|===
+|Attribut |Beschreibung
+
+|Risiko
+|Aktuell existieren keine Unit oder Integration Tests. Regressions-Fehler werden nicht automatisch erkannt.
+
+|Wahrscheinlichkeit
+|Hoch (bei Code-Änderungen)
+
+|Auswirkung
+|Mittel - Bugs in Production, längere Debugging-Zeit
+
+|Mitigation
+|• Test-Projekte anlegen (*.Tests.Unit, *.Tests.Integration) +
+• CI/CD Pipeline mit automatischen Tests +
+• Code Coverage Monitoring +
+• Test-First Ansatz für neue Features
+
+|Status
+|Offen (geplant)
+
+|Verantwortlich
+|Development Team
+|===
+
+== Technische Schulden
+
+=== TD-001: Fehlende API Versioning
+
+*Beschreibung:*
+
+API-Endpoints haben keine Versionierung. Breaking Changes würden alle Clients brechen.
+
+*Auswirkung:*
+
+* Schwierig, Breaking Changes einzuführen
+* Clients können nicht graduell migrieren
+
+*Aufwand zur Behebung:* 2-3 Tage
+
+*Empfehlung:*
+
+[source,csharp]
+----
+app.MapPost("/api/v1/invoices", ...);
+----
+
+Oder Header-basiert: `api-version: 1.0`
+
+*Priorität:* Mittel
+
+=== TD-002: Keine Soft Deletes
+
+*Beschreibung:*
+
+Entities werden hart gelöscht (`context.Remove()`). Wiederherstellung oder Audit-Trail nicht möglich.
+
+*Auswirkung:*
+
+* Daten unwiederbringlich verloren
+* Keine Historie bei versehentlichem Löschen
+
+*Aufwand zur Behebung:* 3-5 Tage
+
+*Empfehlung:*
+
+[source,csharp]
+----
+public interface ISoftDeletable
+{
+    bool IsDeleted { get; set; }
+    DateTime? DeletedAt { get; set; }
+}
+
+// Query Filter
+modelBuilder.Entity<Invoice>()
+    .HasQueryFilter(i => !i.IsDeleted);
+----
+
+*Priorität:* Niedrig (für Template), Hoch (für Production)
+
+=== TD-003: Event Store nicht implementiert
+
+*Beschreibung:*
+
+Domain Events werden publiziert aber nicht persistent gespeichert. Keine Event-Replay oder Audit-Log möglich.
+
+*Auswirkung:*
+
+* Keine Historie von Geschäftsvorfällen
+* Event Sourcing nicht möglich
+* Debugging schwieriger
+
+*Aufwand zur Behebung:* 5-8 Tage
+
+*Empfehlung:*
+
+[source,csharp]
+----
+public class DomainEventStore
+{
+    public Guid Id { get; set; }
+    public string EventType { get; set; }
+    public string Payload { get; set; }
+    public DateTime OccurredAt { get; set; }
+}
+----
+
+*Priorität:* Niedrig (Nice-to-have)
+
+=== TD-004: Fehlende API Documentation
+
+*Beschreibung:*
+
+Swagger ist vorhanden, aber Endpoints haben keine XML-Dokumentation oder Beispiele.
+
+*Auswirkung:*
+
+* Entwickler müssen Code lesen um API zu verstehen
+* Schlechte Developer Experience
+
+*Aufwand zur Behebung:* 1-2 Tage
+
+*Empfehlung:*
+
+[source,csharp]
+----
+app.MapPost("/api/invoices", Handle)
+   .WithName("CreateInvoice")
+   .WithSummary("Erstellt eine neue Rechnung")
+   .WithDescription("Validiert Eingabe und generiert PDF")
+   .Produces<Invoice>(StatusCodes.Status201Created)
+   .ProducesProblem(StatusCodes.Status400BadRequest);
+----
+
+*Priorität:* Mittel
+
+=== TD-005: Keine Frontend Tests
+
+*Beschreibung:*
+
+React Frontend hat keine Unit Tests (Vitest) oder E2E Tests (Playwright/Cypress).
+
+*Auswirkung:*
+
+* UI-Bugs werden erst in Production entdeckt
+* Refactoring ist riskant
+
+*Aufwand zur Behebung:* 5-8 Tage
+
+*Empfehlung:*
+
+* Vitest + React Testing Library für Component Tests
+* Playwright für E2E Tests
+* CI/CD Integration
+
+*Priorität:* Mittel
+
+=== TD-006: Hardcoded IronPDF Lizenz
+
+*Beschreibung:*
+
+IronPDF-Lizenz steht hardcoded in `Program.cs` und in `appsettings.json`.
+
+*Auswirkung:*
+
+* Lizenz-Key im Source Code
+* Schwierig Lizenz zu rotieren
+
+*Aufwand zur Behebung:* 1 Stunde
+
+*Empfehlung:*
+
+[source,csharp]
+----
+IronPdf.License.LicenseKey = builder.Configuration["IronPdfLicenseKey"]
+    ?? throw new InvalidOperationException("IronPDF License not configured");
+----
+
+Umgebungsvariable: `IronPdfLicenseKey`
+
+*Priorität:* Hoch
+
+=== TD-007: Fehlende Caching-Strategie
+
+*Beschreibung:*
+
+Keine Response-Caching oder Distributed Caching implementiert. Queries werden immer neu ausgeführt.
+
+*Auswirkung:*
+
+* Unnötige Datenbank-Last
+* Langsamere Response-Zeiten
+
+*Aufwand zur Behebung:* 3-5 Tage
+
+*Empfehlung:*
+
+[source,csharp]
+----
+// Response Caching
+app.UseResponseCaching();
+
+app.MapGet("/api/invoices/{id}", GetInvoice)
+   .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(5)));
+
+// Distributed Cache (Redis)
+services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = "localhost:6379";
+});
+----
+
+*Priorität:* Niedrig (Template), Mittel (Production unter Last)
+
+=== TD-008: Keine Monitoring Dashboards
+
+*Beschreibung:*
+
+Seq und Jaeger sind vorhanden, aber keine Grafana-Dashboards für Metriken, Uptime, etc.
+
+*Auswirkung:*
+
+* Keine proaktive Fehler-Erkennung
+* Schwierig Performance-Trends zu erkennen
+
+*Aufwand zur Behebung:* 2-3 Tage
+
+*Empfehlung:*
+
+* Grafana Container hinzufügen
+* Prometheus für Metrics
+* OpenTelemetry Metrics exportieren
+
+*Priorität:* Niedrig (Template), Hoch (Production)
+
+== Priorisierung
+
+[cols="1,2,1,1,1" options="header"]
+|===
+|ID |Titel |Typ |Priorität |Aufwand
+
+|R-006
+|Secrets in appsettings.json
+|Risiko
+|*KRITISCH*
+|1 Tag
+
+|TD-006
+|Hardcoded IronPDF Lizenz
+|Tech Debt
+|Hoch
+|1 Stunde
+
+|R-001
+|IronPDF Lizenzabhängigkeit
+|Risiko
+|Hoch
+|3 Tage
+
+|R-007
+|Fehlende Tests
+|Risiko
+|Hoch
+|8+ Tage
+
+|R-004
+|Fehlende Rate Limiting
+|Risiko
+|Mittel
+|2 Tage
+
+|TD-004
+|Fehlende API Documentation
+|Tech Debt
+|Mittel
+|2 Tage
+
+|TD-005
+|Keine Frontend Tests
+|Tech Debt
+|Mittel
+|8 Tage
+
+|TD-001
+|Fehlende API Versioning
+|Tech Debt
+|Mittel
+|3 Tage
+
+|R-002
+|Single Point of Failure - PostgreSQL
+|Risiko
+|Mittel
+|5 Tage
+
+|R-005
+|Keine Datenbank-Backups
+|Risiko
+|Mittel
+|2 Tage
+
+|R-003
+|JWT Token Storage
+|Risiko
+|Mittel
+|3 Tage
+
+|TD-007
+|Fehlende Caching-Strategie
+|Tech Debt
+|Niedrig
+|5 Tage
+
+|TD-002
+|Keine Soft Deletes
+|Tech Debt
+|Niedrig
+|5 Tage
+
+|TD-003
+|Event Store nicht implementiert
+|Tech Debt
+|Niedrig
+|8 Tage
+
+|TD-008
+|Keine Monitoring Dashboards
+|Tech Debt
+|Niedrig
+|3 Tage
+|===
+
+*Empfehlung für nächste Schritte:*
+
+1. *Sofort:* R-006 beheben (Secrets auslagern)
+2. *Diese Woche:* TD-006 beheben (IronPDF Lizenz aus Code entfernen)
+3. *Diesen Sprint:* R-001 addressieren (IronPDF Lizenz kaufen oder Alternative evaluieren)
+4. *Nächster Sprint:* R-007 (Test-Infrastruktur aufbauen)

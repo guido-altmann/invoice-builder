@@ -1,0 +1,70 @@
+= Einführung und Ziele
+
+[[section-introduction-and-goals]]
+
+== Aufgabenstellung
+
+Invoice Builder ist eine Modular-Monolith-Anwendung zur Verwaltung und Erstellung von Rechnungen.
+Das System demonstriert moderne Architekturprinzipien für wartbare .NET-Anwendungen.
+
+=== Wesentliche Features
+
+* *Benutzerverwaltung:* Registrierung, Authentifizierung und Autorisierung mit JWT-Tokens
+* *Rechnungserstellung:* Vollständiger Lebenszyklus von der Erstellung bis zur Bereitstellung
+* *PDF-Export:* Automatische Generierung von Rechnungs-PDFs
+* *Kundenverwaltung:* Verwaltung von Kunden- und Absenderdaten
+* *Observability:* Integriertes Logging, Tracing und Monitoring
+
+== Qualitätsziele
+
+[cols="1,2,2" options="header"]
+|===
+|Priorität |Qualitätsmerkmal |Szenario
+
+|1
+|Wartbarkeit
+|Module sind unabhängig voneinander änderbar. Neue Features können ohne Änderung bestehender Module hinzugefügt werden.
+
+|2
+|Verständlichkeit
+|Die Architektur folgt klaren Prinzipien (Vertical Slices). Entwickler können neue Features in unter 30 Minuten implementieren.
+
+|3
+|Testbarkeit
+|Jedes Modul kann isoliert getestet werden. Integration Tests nutzen Testcontainers für realistische Testszenarien.
+
+|4
+|Beobachtbarkeit
+|Alle wichtigen Systemereignisse werden geloggt und getracet. Fehler können in unter 10 Minuten lokalisiert werden.
+
+|5
+|Sicherheit
+|Authentifizierung und Autorisierung schützen alle sensiblen Endpoints. Passwörter werden sicher gehasht.
+|===
+
+== Stakeholder
+
+[cols="1,2,2" options="header"]
+|===
+|Rolle |Erwartungshaltung |Bemerkungen
+
+|Entwickler
+|Klare Architekturprinzipien, einfache Erweiterbarkeit, gute Dokumentation
+|Hauptnutzer der Codebasis
+
+|DevOps-Team
+|Einfaches Deployment, gute Observability, Docker-Support
+|Verantwortlich für Betrieb und Monitoring
+
+|Produktmanager
+|Schnelle Feature-Entwicklung, Stabilität, Skalierbarkeit
+|Definiert Anforderungen
+
+|Endbenutzer
+|Zuverlässige Rechnungserstellung, intuitive Bedienung
+|Nutzen das Frontend zur Rechnungserstellung
+
+|Architekten
+|Beispiel für Modular Monolith Pattern, Best Practices
+|Nutzen Projekt als Template/Referenz
+|===

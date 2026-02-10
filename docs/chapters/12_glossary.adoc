@@ -1,0 +1,225 @@
+= Glossar
+
+[[section-glossary]]
+
+[cols="1,3" options="header"]
+|===
+|Begriff |Definition
+
+|*ADR*
+|Architecture Decision Record - Dokumentation wichtiger Architekturentscheidungen mit Kontext, Entscheidung und Konsequenzen
+
+|*Aggregate*
+|DDD-Pattern: Cluster von Domain-Objekten, die als Einheit behandelt werden. Hat eine Aggregate Root.
+
+|*API*
+|Application Programming Interface - Schnittstelle für Kommunikation zwischen Systemen
+
+|*ASP.NET Core*
+|Microsoft Web-Framework für .NET. Verwendet für Backend-API.
+
+|*Authorization*
+|Prüfung, ob ein authentifizierter Benutzer berechtigt ist, eine Aktion auszuführen
+
+|*Authentifizierung*
+|Prozess der Identitätsprüfung (z.B. Login mit Email/Passwort)
+
+|*Clean Architecture*
+|Architekturprinzip: Domain-Logik ist unabhängig von Infrastructure und Frameworks
+
+|*CORS*
+|Cross-Origin Resource Sharing - Mechanismus für Browser um API-Aufrufe von anderen Domains zu erlauben
+
+|*CQRS*
+|Command Query Responsibility Segregation - Trennung von Schreib- und Leseoperationen
+
+|*DbContext*
+|Entity Framework Core Klasse. Repräsentiert eine Datenbank-Session und Unit of Work.
+
+|*DDD*
+|Domain-Driven Design - Ansatz für komplexe Software-Design basierend auf Domain-Modellen
+
+|*DI*
+|Dependency Injection - Design Pattern für lose Kopplung durch Inversion of Control
+
+|*Docker*
+|Containerisierungs-Plattform für Anwendungen und Dependencies
+
+|*Docker Compose*
+|Tool für Definition und Ausführung von Multi-Container Docker-Anwendungen
+
+|*Domain Event*
+|Event, das eine Zustandsänderung im Domain Model repräsentiert (z.B. "InvoiceCreated")
+
+|*DTO*
+|Data Transfer Object - Objekt für Datentransfer zwischen Schichten ohne Geschäftslogik
+
+|*EF Core*
+|Entity Framework Core - ORM für .NET und Datenbankzugriff
+
+|*Entity*
+|Objekt mit eindeutiger Identität, das über Zeit verfolgt wird (z.B. Invoice, User)
+
+|*Feature*
+|Vertikaler Slice mit einer spezifischen Business-Funktionalität (z.B. CreateInvoice)
+
+|*FluentValidation*
+|.NET Library für ausdrucksstarke Objekt-Validierung
+
+|*Handler*
+|Klasse die Business-Logik für ein Feature implementiert
+
+|*IronPDF*
+|Kommerzielle Library für PDF-Generierung in .NET
+
+|*Jaeger*
+|Open-Source Distributed Tracing System
+
+|*JWT*
+|JSON Web Token - Standard für sichere Token-basierte Authentifizierung
+
+|*Line Item*
+|Rechnungsposition mit Beschreibung, Menge und Preis
+
+|*Middleware*
+|Software-Komponente in der Request-Pipeline (z.B. Authentication, Logging)
+
+|*Minimal API*
+|Leichtgewichtiger Ansatz für Web APIs in ASP.NET Core ohne Controller
+
+|*Modular Monolith*
+|Monolithische Anwendung mit klaren Modulgrenzen. Alternative zu Microservices.
+
+|*Module*
+|Fachlich abgegrenzter Teil des Systems (z.B. Users Module, Invoices Module)
+
+|*ORM*
+|Object-Relational Mapping - Technologie für Mapping zwischen Objekten und Datenbank
+
+|*OTLP*
+|OpenTelemetry Protocol - Standard-Protokoll für Telemetrie-Daten
+
+|*OpenTelemetry*
+|Standard für Observability (Logs, Metrics, Traces)
+
+|*PostgreSQL*
+|Open-Source relationale Datenbank
+
+|*React*
+|JavaScript Library für UI-Entwicklung
+
+|*Repository Pattern*
+|Abstraktions-Pattern für Datenzugriff. In diesem Projekt NICHT verwendet.
+
+|*Result Pattern*
+|Pattern für explizite Fehlerbehandlung ohne Exceptions
+
+|*RFC 7807*
+|Standard für Problem Details in HTTP APIs
+
+|*Seq*
+|Strukturierte Logging-Plattform für .NET
+
+|*Serilog*
+|Logging-Library für .NET mit strukturierten Logs
+
+|*Soft Delete*
+|Logisches Löschen durch Flag statt physischem Löschen aus Datenbank
+
+|*SPA*
+|Single Page Application - Web-App die im Browser läuft ohne Page-Reloads
+
+|*Swagger*
+|Tool für API-Dokumentation und Testoberfläche (OpenAPI Specification)
+
+|*Testcontainers*
+|Library für Docker-Container in Integration Tests
+
+|*TypeScript*
+|Typsicheres Superset von JavaScript
+
+|*Unit of Work*
+|Pattern für Transaktions-Management. In EF Core bereits integriert via DbContext.
+
+|*Value Object*
+|DDD-Pattern: Objekt ohne Identität, definiert durch Attribute (z.B. Address, Money)
+
+|*Vertical Slice*
+|Architektur-Pattern: Feature enthält alle Schichten (UI → Logic → Data)
+
+|*Vite*
+|Modernes Build-Tool für Frontend-Entwicklung
+
+|*xUnit*
+|Test-Framework für .NET
+
+|*Zustand*
+|State Management Library für React
+|===
+
+== Abkürzungen
+
+[cols="1,3" options="header"]
+|===
+|Abkürzung |Bedeutung
+
+|*API*
+|Application Programming Interface
+
+|*CRUD*
+|Create, Read, Update, Delete
+
+|*DDD*
+|Domain-Driven Design
+
+|*DI*
+|Dependency Injection
+
+|*DTO*
+|Data Transfer Object
+
+|*EF*
+|Entity Framework
+
+|*HTTP*
+|Hypertext Transfer Protocol
+
+|*HTTPS*
+|HTTP Secure
+
+|*JWT*
+|JSON Web Token
+
+|*ORM*
+|Object-Relational Mapping
+
+|*OTLP*
+|OpenTelemetry Protocol
+
+|*REST*
+|Representational State Transfer
+
+|*SQL*
+|Structured Query Language
+
+|*SPA*
+|Single Page Application
+
+|*TLS*
+|Transport Layer Security
+
+|*UI*
+|User Interface
+
+|*URL*
+|Uniform Resource Locator
+
+|*UUID/GUID*
+|Universally Unique Identifier / Globally Unique Identifier
+
+|*VAT*
+|Value Added Tax (Mehrwertsteuer)
+
+|*XSS*
+|Cross-Site Scripting
+|===

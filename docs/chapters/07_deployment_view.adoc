@@ -1,0 +1,264 @@
+= Verteilungssicht
+
+[[section-deployment-view]]
+
+== Infrastruktur Ebene 1: Docker Compose Setup
+
+[plantuml, deployment-docker, svg]
+----
+@startuml
+node "Docker Host" {
+  node "docker-web Network" {
+
+    node "shipping-invoice-builder\n:50000" {
+      component [Invoice Builder API] as API
+    }
+
+    node "postgres\n:5432" {
+      database [PostgreSQL] as PG
+    }
+
+    node "seq\n:8081" {
+      component [Seq Dashboard] as SEQ
+    }
+
+    node "jaeger\n:16686" {
+      component [Jaeger UI] as JAEGER
+    }
+
+    node "Frontend Dev\n:5173" {
+      component [Vite Dev Server] as VITE
+    }
+  }
+
+  folder "Persistent Volumes" {
+    folder [./docker_data/pgdata] as PGVOL
+    folder [./docker_data/seq] as SEQVOL
+  }
+
+  API --> PG : PostgreSQL Protocol\n(EF Core)
+  API --> SEQ : HTTP Logs\n(Serilog)
+  API --> JAEGER : OTLP Traces\n(OpenTelemetry)
+  VITE --> API : REST API\nJSON/HTTPS
+
+  PG --> PGVOL : Mount
+  SEQ --> SEQVOL : Mount
+}
+
+actor "Entwickler" as DEV
+DEV --> VITE : Browser\nhttp://localhost:5173
+DEV --> API : API Requests\nhttp://localhost:50000
+DEV --> SEQ : Log Viewer\nhttp://localhost:8081
+DEV --> JAEGER : Trace Viewer\nhttp://localhost:16686
+
+@enduml
+----
+
+=== Container-Übersicht
+
+[cols="1,1,2,1" options="header"]
+|===
+|Container |Image |Beschreibung |Port
+
+|shipping-invoice-builder
+|Custom (.NET 10)
+|Backend API mit allen Modulen
+|50000
+
+|postgres
+|arm64v8/postgres:latest
+|PostgreSQL Datenbank
+|5432
+
+|seq
+|datalust/seq:2024.3
+|Structured Logging Platform
+|8081 (UI), 5341 (Ingestion)
+
+|jaeger
+|jaegertracing/all-in-one
+|Distributed Tracing UI + Collector
+|16686 (UI), 4318 (OTLP)
+|===
+
+=== Netzwerk-Konfiguration
+
+Alle Container sind im *docker-web* Bridge-Network verbunden.
+
+*Umgebungsvariablen (Backend):*
+
+[source,yaml]
+----
+ASPNETCORE_ENVIRONMENT: Development
+OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+----
+
+*Connection Strings:*
+
+[source]
+----
+Server=postgres;Port=5432;Database=modular_monolith;
+User Id=admin;Password=admin;
+----
+
+=== Persistent Volumes
+
+[cols="1,2,2" options="header"]
+|===
+|Volume |Mount Point |Inhalt
+
+|./docker_data/pgdata
+|/var/lib/postgresql/data
+|PostgreSQL Datenbankdateien
+
+|./docker_data/seq
+|/data
+|Seq Log-Daten und Konfiguration
+|===
+
+== Infrastruktur Ebene 2: Production Deployment (Beispiel)
+
+[plantuml, deployment-production, svg]
+----
+@startuml
+node "Load Balancer" as LB
+
+node "Application Server 1" {
+  component [Backend API #1] as API1
+}
+
+node "Application Server 2" {
+  component [Backend API #2] as API2
+}
+
+node "Database Server (Primary)" {
+  database [PostgreSQL Primary] as DB1
+}
+
+node "Database Server (Replica)" {
+  database [PostgreSQL Replica] as DB2
+}
+
+node "Monitoring Server" {
+  component [Seq Cluster] as SEQ_PROD
+  component [Jaeger Collector] as JAEGER_PROD
+  component [Grafana] as GRAF
+}
+
+cloud "CDN" as CDN {
+  component [React Frontend (Static)] as FE
+}
+
+actor "Endbenutzer" as USER
+
+USER --> CDN : HTTPS
+CDN --> LB : API Requests
+LB --> API1 : Round Robin
+LB --> API2 : Round Robin
+
+API1 --> DB1 : Read/Write
+API2 --> DB1 : Read/Write
+API1 --> DB2 : Read (optional)
+API2 --> DB2 : Read (optional)
+
+DB1 --> DB2 : Replication
+
+API1 --> SEQ_PROD : Logs
+API2 --> SEQ_PROD : Logs
+API1 --> JAEGER_PROD : Traces
+API2 --> JAEGER_PROD : Traces
+
+GRAF --> SEQ_PROD : Metrics
+GRAF --> JAEGER_PROD : Metrics
+
+@enduml
+----
+
+=== Production-Überlegungen
+
+==== Skalierung
+
+* *Horizontale Skalierung:* Backend-API kann auf mehrere Instanzen verteilt werden
+* *Stateless Design:* JWT-Tokens ermöglichen Load Balancing ohne Session Affinity
+* *Database Connection Pooling:* EF Core verwaltet Connections effizient
+
+==== Hochverfügbarkeit
+
+* *Database Replication:* PostgreSQL Primary-Replica Setup
+* *Health Checks:* ASP.NET Core Health Checks für Load Balancer
+* *Graceful Shutdown:* Requests werden vor Container-Stop abgeschlossen
+
+==== Sicherheit
+
+* *HTTPS/TLS:* Verschlüsselte Kommunikation
+* *Secrets Management:* Umgebungsvariablen oder Azure Key Vault / AWS Secrets Manager
+* *Network Policies:* Firewall-Regeln zwischen Services
+* *Container Scanning:* Automatische Schwachstellen-Prüfung
+
+== Build & Deployment Pipeline
+
+[plantuml, cicd-pipeline, svg]
+----
+@startuml
+start
+
+:Git Push to Main;
+
+:Run Build (dotnet build);
+
+if (Build erfolgreich?) then (ja)
+  :Run Tests;
+
+  if (Tests erfolgreich?) then (ja)
+    :Build Docker Image;
+    :Push to Container Registry;
+
+    if (Deployment Environment?) then (Staging)
+      :Deploy to Staging;
+      :Run Integration Tests;
+
+      if (Tests bestanden?) then (ja)
+        :Deploy to Production;
+      else (nein)
+        :Rollback;
+        stop
+      endif
+
+    else (Production)
+      :Deploy to Production;
+    endif
+
+    :Health Check;
+    :Notify Success;
+  else (nein)
+    :Notify Test Failure;
+    stop
+  endif
+else (nein)
+  :Notify Build Failure;
+  stop
+endif
+
+stop
+@enduml
+----
+
+=== Deployment-Schritte
+
+1. *Code Push:* Entwickler pusht zu Git Repository
+2. *Build:* `dotnet build` kompiliert alle Projekte
+3. *Tests:* Unit und Integration Tests laufen
+4. *Docker Build:* Multi-stage Dockerfile erstellt optimiertes Image
+5. *Registry Push:* Image wird zu Container Registry hochgeladen
+6. *Staging Deployment:* Automatisches Deployment zur Staging-Umgebung
+7. *Smoke Tests:* Kritische Endpoints werden getestet
+8. *Production Deployment:* Manuelles oder automatisches Deployment
+9. *Health Checks:* Verifikation dass Service läuft
+
+=== Rollback-Strategie
+
+* *Immutable Infrastructure:* Jede Version ist ein separates Docker Image
+* *Blue-Green Deployment:* Neue Version parallel deployen, dann umschalten
+* *Database Migrations:* Abwärtskompatible Migrationen bevorzugen
+* *Feature Flags:* Neue Features können zur Laufzeit deaktiviert werden

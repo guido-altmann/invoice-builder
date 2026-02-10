@@ -1,0 +1,290 @@
+= Bausteinsicht
+
+[[section-building-block-view]]
+
+== Ebene 1: Gesamtsystem
+
+[plantuml, level1-overview, svg]
+----
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+System_Boundary(c1, "Invoice Builder System") {
+    Container(frontend, "Frontend", "React SPA", "Benutzeroberfläche")
+    Container(backend, "Backend API", ".NET 10", "REST API mit Geschäftslogik")
+    ContainerDb(db, "Datenbank", "PostgreSQL", "Persistente Datenhaltung")
+}
+
+System_Ext(seq, "Seq")
+System_Ext(jaeger, "Jaeger")
+
+Rel(frontend, backend, "Verwendet", "HTTPS/JSON")
+Rel(backend, db, "Liest/Schreibt", "EF Core")
+Rel(backend, seq, "Logs", "HTTP")
+Rel(backend, jaeger, "Traces", "OTLP")
+
+@enduml
+----
+
+=== Enthaltene Bausteine
+
+[cols="1,3" options="header"]
+|===
+|Baustein |Verantwortung
+
+|Frontend
+|Single Page Application für die Benutzerinteraktion. Bietet UI für Rechnungserstellung, Benutzerverwaltung und Authentifizierung.
+
+|Backend API
+|Zentrale Geschäftslogik, Authentifizierung, Autorisierung und Orchestrierung. Implementiert als Modular Monolith.
+
+|Datenbank
+|Persistente Speicherung aller Geschäftsdaten in relationalen Tabellen. Jedes Modul hat ein eigenes Schema.
+
+|Seq
+|Zentralisierte Speicherung und Analyse strukturierter Logs aus dem Backend.
+
+|Jaeger
+|Visualisierung und Analyse von Distributed Traces für Performance-Monitoring.
+|===
+
+== Ebene 2: Backend Modulstruktur
+
+[plantuml, level2-backend-modules, svg]
+----
+@startuml
+package "InvoiceBuilder.Host" {
+  component [Program.cs] as host
+  component [Seeding] as seed
+}
+
+package "Users Module" {
+  package "Domain" as users_domain {
+    component [User Entity]
+    component [Role ValueObject]
+  }
+
+  package "Features" as users_features {
+    component [Register]
+    component [Login]
+    component [UpdateUser]
+  }
+
+  package "Infrastructure" as users_infra {
+    component [UsersDbContext]
+    component [AuthService]
+  }
+}
+
+package "Invoices Module" {
+  package "Domain" as invoices_domain {
+    component [Invoice Entity]
+    component [Customer Entity]
+  }
+
+  package "Features" as invoices_features {
+    component [CreateInvoice]
+    component [GetInvoice]
+  }
+
+  package "Infrastructure" as invoices_infra {
+    component [InvoicesDbContext]
+    component [PdfGenerator]
+  }
+}
+
+package "Common" {
+  component [Result Pattern]
+  component [Event Publisher]
+  component [IHandler Interface]
+  component [API Abstractions]
+}
+
+host --> users_features
+host --> invoices_features
+users_features --> users_domain
+users_features --> users_infra
+invoices_features --> invoices_domain
+invoices_features --> invoices_infra
+
+users_features --> Common
+invoices_features --> Common
+users_infra --> Common
+invoices_infra --> Common
+
+@enduml
+----
+
+=== Module
+
+==== Users Module
+
+*Verantwortung:* Authentifizierung, Autorisierung und Benutzerverwaltung
+
+*Schnittstellen:*
+
+* `POST /api/users/register` - Benutzerregistrierung
+* `POST /api/users/login` - Benutzer-Authentifizierung
+* `POST /api/users/refresh` - Token-Refresh
+* `GET /api/users/{id}` - Benutzer abrufen
+* `PUT /api/users/{id}` - Benutzer aktualisieren
+* `DELETE /api/users/{id}` - Benutzer löschen
+
+*Wichtige Abhängigkeiten:*
+
+* ASP.NET Core Identity
+* JWT Bearer Authentication
+* Common.Domain (Result, Events)
+
+==== Invoices Module
+
+*Verantwortung:* Rechnungsverwaltung, Kunden- und Absenderdaten, PDF-Generierung
+
+*Schnittstellen:*
+
+* `POST /api/invoices` - Rechnung erstellen
+* `GET /api/invoices/{id}` - Rechnung abrufen
+* `POST /api/customers` - Kunde anlegen
+* `POST /api/senders` - Absender anlegen
+
+*Wichtige Abhängigkeiten:*
+
+* IronPDF (PDF-Generierung)
+* Razor Templating (HTML für PDF)
+* Common.Domain (Events, Results)
+
+==== Common
+
+*Verantwortung:* Geteilte Abstraktionen, Infrastruktur und Cross-Cutting Concerns
+
+*Bestandteile:*
+
+* *Common.Domain:* Result Pattern, IHandler Interface, Domain Events
+* *Common.Application:* Event Publisher, Extension Methods
+* *Common.Infrastructure:* EF Core Base Config, Database Extensions
+* *Common.API:* Endpoint Registration, Error Handling
+
+== Ebene 3: Feature-Struktur (Vertical Slice)
+
+[plantuml, level3-feature-structure, svg]
+----
+@startuml
+package "Feature: LoginUser" {
+  class "LoginUserEndpoint" {
+    + MapEndpoint(app)
+    - Handle(request, validator, handler)
+  }
+
+  interface "ILoginUserHandler" {
+    + HandleAsync(request, ct): Result<Response>
+  }
+
+  class "LoginUserHandler" {
+    - authService
+    + HandleAsync(request, ct): Result<Response>
+  }
+
+  class "LoginUserValidator" {
+    + Validate(request): ValidationResult
+  }
+
+  class "LoginUserRequest" {
+    + Email: string
+    + Password: string
+  }
+
+  class "LoginUserResponse" {
+    + AccessToken: string
+    + RefreshToken: string
+    + UserId: Guid
+  }
+}
+
+LoginUserEndpoint --> ILoginUserHandler : verwendet
+LoginUserEndpoint --> LoginUserValidator : validiert mit
+ILoginUserHandler <|-- LoginUserHandler : implementiert
+LoginUserEndpoint --> LoginUserRequest : empfängt
+LoginUserHandler --> LoginUserResponse : erzeugt
+
+@enduml
+----
+
+=== Feature-Bestandteile
+
+Jedes Feature folgt dieser Struktur:
+
+[cols="1,3" options="header"]
+|===
+|Komponente |Beschreibung
+
+|*.Endpoint.cs
+|Definiert den HTTP-Endpoint (Route, HTTP-Method). Registriert sich automatisch über IApiEndpoint-Interface.
+
+|*.Handler.cs
+|Enthält die Geschäftslogik. Implementiert ein Feature-spezifisches Handler-Interface.
+
+|*.Validators.cs
+|FluentValidation-Regeln für Request-Objekte. Wird automatisch durch DI bereitgestellt.
+
+|Request/Response DTOs
+|Klassen für Eingabe- und Ausgabedaten. Meist als Records definiert.
+|===
+
+=== Wichtige Design-Patterns
+
+==== Result Pattern
+
+[source,csharp]
+----
+public class Result<T>
+{
+    public bool IsError { get; }
+    public T Value { get; }
+    public Error[] Errors { get; }
+
+    public static Result<T> Success(T value);
+    public static Result<T> Failure(params Error[] errors);
+}
+----
+
+Vorteile:
+
+* Explizite Fehlerbehandlung ohne Exceptions
+* Type-Safe Error Handling
+* Bessere Testbarkeit
+
+==== Handler Pattern
+
+Jedes Feature definiert ein eigenes Handler-Interface:
+
+[source,csharp]
+----
+internal interface ICreateInvoiceHandler : IHandler
+{
+    Task<Result<Invoice>> HandleAsync(
+        CreateInvoiceRequest request,
+        CancellationToken ct);
+}
+----
+
+Vorteile:
+
+* Keine Magic (kein MediatR)
+* Explizite Abhängigkeiten
+* Bessere IDE-Unterstützung
+
+==== Domain Events
+
+Module kommunizieren über asynchrone Events:
+
+[source,csharp]
+----
+public record UserRegisteredEvent(Guid UserId, string Email)
+    : IDomainEvent;
+----
+
+Vorteile:
+
+* Lose Kopplung zwischen Modulen
+* Asynchrone Verarbeitung möglich
+* Event Sourcing später erweiterbar
