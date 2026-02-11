@@ -1,7 +1,10 @@
-bin
-obj
+bin/
+obj/
+build/
+.vscode
 .idea
 .vs
+.gradle/
 *.db*
 *.bak
 *.zip
