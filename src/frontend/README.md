@@ -30,18 +30,16 @@ export default tseslint.config({
   },
 })
 ```
-# AI ChatBot
 
-This is an AI ChatBot web application that allows users to compare responses from multiple AI models (GPT-3.5 Turbo and GPT-4o).
+# Invoice Builder
+
+This is a web application that allows users to create, edit and export invoices as PDF files.
 
 ## Features
 
-- Submit prompts to AI models
-- View and compare responses from different models (GPT-3.5 Turbo and GPT-4o)
-- Rate model responses on a scale of 1-10
-- Collapse conversations to manage the interface
-- Cancel ongoing requests
-- Save conversation history
+- Create & edit customers, senders and invoices
+- Export invoices as PDF files
+
 
 ## Technologies Used
 
