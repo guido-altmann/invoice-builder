@@ -5,15 +5,18 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlightjs
+:author: Guido Altmann
+:email: mail@guido-altmann.de
+:version-label: 1.0
+:revdate: {docdate}
 
-== Über dieses Dokument
+**Über dieses Dokument**
 
 Diese Architekturdokumentation beschreibt die Architektur des Invoice Builder Systems.
 Sie folgt der Struktur des arc42-Templates (https://arc42.org).
 
 *Version:* 1.0 +
 *Datum:* {docdate} +
-*Status:* In Arbeit
 
 // Kapitel einbinden
 include::chapters/01_introduction_and_goals.adoc[leveloffset=+1]
