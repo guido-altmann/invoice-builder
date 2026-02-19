@@ -1,0 +1,122 @@
+= Kontextabgrenzung
+
+[[section-system-scope-and-context]]
+
+== Fachlicher Kontext
+
+[plantuml, business-context, svg]
+----
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+Person(user, "Benutzer", "Erstellt und verwaltet Rechnungen")
+Person(admin, "Administrator", "Verwaltet Benutzer und System")
+
+System(invoice_builder, "Invoice Builder", "Modular Monolith für Rechnungserstellung")
+
+System_Ext(email_system, "E-Mail-System", "Versand von Rechnungen (geplant)")
+System_Ext(payment_provider, "Payment Provider", "Zahlungsabwicklung (geplant)")
+
+Rel(user, invoice_builder, "Erstellt Rechnungen, lädt PDFs herunter", "HTTPS")
+Rel(admin, invoice_builder, "Verwaltet Benutzer", "HTTPS")
+Rel(invoice_builder, email_system, "Versendet Rechnungen", "SMTP")
+Rel(invoice_builder, payment_provider, "Prüft Zahlungsstatus", "REST API")
+
+@enduml
+----
+
+=== Externe Fachliche Schnittstellen
+
+[cols="1,2,2" options="header"]
+|===
+|Nachbarsystem |Input |Output
+
+|Benutzer (Web-Browser)
+|HTTP-Requests: Rechnungsdaten, Authentifizierungsanfragen
+|HTTP-Responses: JSON-Daten, PDF-Dateien, JWT-Tokens
+
+|E-Mail-System (geplant)
+|Rechnungs-PDFs, Empfängerdaten
+|Versandbestätigungen, Fehlermeldungen
+
+|Payment Provider (geplant)
+|Rechnungsinformationen, Zahlungsreferenzen
+|Zahlungsstatus, Transaktionsdetails
+|===
+
+== Technischer Kontext
+
+[plantuml, technical-context, svg]
+----
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+Person(user, "Benutzer")
+
+Container(frontend, "React Frontend", "React 19, TypeScript, Vite", "Single Page Application")
+Container(backend, "ASP.NET Core API", ".NET 10, Minimal APIs", "REST API Backend")
+ContainerDb(postgres, "PostgreSQL", "PostgreSQL 17", "Relationale Datenbank")
+Container(seq, "Seq", "Structured Logging", "Zentralisiertes Logging")
+Container(jaeger, "Jaeger", "Distributed Tracing", "Request Tracing")
+
+Rel(user, frontend, "Nutzt", "HTTPS")
+Rel(frontend, backend, "API Calls", "JSON/HTTPS")
+Rel(backend, postgres, "Liest/Schreibt", "TCP/PostgreSQL Protocol")
+Rel(backend, seq, "Sendet Logs", "HTTP")
+Rel(backend, jaeger, "Sendet Traces", "OTLP/HTTP")
+
+@enduml
+----
+
+=== Technische Schnittstellen
+
+[cols="1,2,2,1" options="header"]
+|===
+|Schnittstelle |Technologie |Format |Port
+
+|Frontend ↔ Backend
+|REST API über HTTPS
+|JSON
+|50000
+
+|Backend ↔ PostgreSQL
+|PostgreSQL Wire Protocol
+|Binary
+|5432
+
+|Backend → Seq
+|HTTP POST
+|JSON (Structured Logs)
+|5341
+
+|Backend → Jaeger
+|OpenTelemetry Protocol (OTLP)
+|Protobuf über HTTP
+|4318
+
+|Benutzer → Frontend
+|HTTPS
+|HTML/CSS/JavaScript
+|5173 (dev)
+|===
+
+=== Kommunikationsprotokolle
+
+==== REST API
+
+* *Authentifizierung:* JWT Bearer Token im Authorization Header
+* *Content-Type:* application/json
+* *Fehlerbehandlung:* RFC 7807 Problem Details
+* *API-Dokumentation:* OpenAPI 3.0 (Swagger)
+
+==== Datenbank
+
+* *Connection String:* PostgreSQL Standard
+* *Migrations:* Entity Framework Core Migrations
+* *Naming:* snake_case via EFCore.NamingConventions
+
+==== Observability
+
+* *Logging:* Serilog mit strukturierten Logs (JSON)
+* *Tracing:* OpenTelemetry mit W3C Trace Context
+* *Metrics:* OpenTelemetry Metrics (geplant)

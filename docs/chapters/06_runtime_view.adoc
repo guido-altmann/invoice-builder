@@ -1,0 +1,224 @@
+= Laufzeitsicht
+
+[[section-runtime-view]]
+
+== Benutzer-Login
+
+Beschreibt den Ablauf einer Benutzeranmeldung.
+
+[plantuml, runtime-login, svg]
+----
+@startuml
+actor Benutzer
+participant "React Frontend" as FE
+participant "LoginEndpoint" as EP
+participant "Validator" as VAL
+participant "LoginUserHandler" as HDL
+participant "AuthService" as AUTH
+participant "UsersDbContext" as DB
+
+Benutzer -> FE: Eingabe Email + Passwort
+activate FE
+
+FE -> EP: POST /api/users/login\n{email, password}
+activate EP
+
+EP -> VAL: ValidateAsync(request)
+activate VAL
+VAL --> EP: ValidationResult
+deactivate VAL
+
+alt Validierung fehlgeschlagen
+    EP --> FE: 400 Bad Request\n(Validation Errors)
+    FE --> Benutzer: Fehlermeldung
+else Validierung erfolgreich
+    EP -> HDL: HandleAsync(request)
+    activate HDL
+
+    HDL -> AUTH: LoginAsync(email, password)
+    activate AUTH
+
+    AUTH -> DB: FindByEmailAsync(email)
+    activate DB
+    DB --> AUTH: User
+    deactivate DB
+
+    AUTH -> AUTH: VerifyPassword(password)
+
+    alt Passwort falsch
+        AUTH --> HDL: Result.Failure(InvalidCredentials)
+        HDL --> EP: Result.Failure
+        EP --> FE: 401 Unauthorized
+        FE --> Benutzer: "Ungültige Anmeldedaten"
+    else Passwort korrekt
+        AUTH -> AUTH: GenerateJwtToken(user)
+        AUTH -> AUTH: GenerateRefreshToken(user)
+        AUTH -> DB: SaveRefreshToken(token)
+        activate DB
+        DB --> AUTH: OK
+        deactivate DB
+
+        AUTH --> HDL: Result.Success(tokens)
+        deactivate AUTH
+        HDL --> EP: Result.Success(tokens)
+        deactivate HDL
+        EP --> FE: 200 OK\n{accessToken, refreshToken}
+        deactivate EP
+        FE -> FE: Token im LocalStorage speichern
+        FE --> Benutzer: Weiterleitung zu Dashboard
+        deactivate FE
+    end
+end
+
+@enduml
+----
+
+=== Beschreibung
+
+1. Benutzer gibt Credentials im Frontend ein
+2. Frontend sendet POST-Request an `/api/users/login`
+3. Endpoint validiert Input mit FluentValidation
+4. Bei erfolgreicher Validierung wird Handler aufgerufen
+5. Handler delegiert an AuthService
+6. AuthService prüft Credentials gegen Datenbank
+7. Bei erfolgreicher Authentifizierung werden JWT + Refresh Token generiert
+8. Tokens werden zum Frontend zurückgegeben und dort gespeichert
+
+== Rechnung erstellen
+
+Beschreibt den Ablauf der Rechnungserstellung mit PDF-Generierung.
+
+[plantuml, runtime-create-invoice, svg]
+----
+@startuml
+actor Benutzer
+participant "React Frontend" as FE
+participant "CreateInvoiceEndpoint" as EP
+participant "CreateInvoiceHandler" as HDL
+participant "InvoicesDbContext" as DB
+participant "EventPublisher" as EVT
+participant "InvoicePdfGenerator" as PDF
+
+Benutzer -> FE: Rechnungsdaten eingeben
+activate FE
+
+FE -> EP: POST /api/invoices\n{customerData, items, ...}
+activate EP
+note right: Authorization Header\nmit JWT Token
+
+EP -> EP: Validierung mit FluentValidation
+
+EP -> HDL: HandleAsync(request)
+activate HDL
+
+HDL -> DB: Prüfe Kunde existiert
+activate DB
+DB --> HDL: Customer
+deactivate DB
+
+HDL -> HDL: Erstelle Invoice Aggregate
+HDL -> HDL: Berechne Summen
+
+HDL -> DB: SaveChanges()
+activate DB
+DB --> HDL: OK
+deactivate DB
+
+HDL -> EVT: PublishAsync(InvoiceCreatedEvent)
+activate EVT
+note right: Asynchrone\nEvent-Verarbeitung
+EVT --> HDL: OK
+deactivate EVT
+
+HDL -> PDF: GeneratePdfAsync(invoice)
+activate PDF
+PDF -> PDF: Render HTML Template
+PDF -> PDF: HTML zu PDF konvertieren
+PDF --> HDL: byte[] pdfData
+deactivate PDF
+
+HDL -> DB: Speichere PDF-Metadaten
+activate DB
+DB --> HDL: OK
+deactivate DB
+
+HDL --> EP: Result.Success(invoice)
+deactivate HDL
+
+EP --> FE: 201 Created\n{invoiceId, ...}
+deactivate EP
+
+FE --> Benutzer: "Rechnung erstellt"\n+ Download-Link
+deactivate FE
+
+@enduml
+----
+
+=== Beschreibung
+
+1. Benutzer gibt Rechnungsdaten im Frontend ein
+2. Frontend sendet authentifizierten POST-Request
+3. Endpoint validiert Input (Customer, Items, etc.)
+4. Handler erstellt Invoice-Aggregate mit Geschäftslogik
+5. Invoice wird in Datenbank gespeichert
+6. Domain Event "InvoiceCreated" wird publiziert
+7. PDF wird asynchron generiert (IronPDF)
+8. PDF-Metadaten werden gespeichert
+9. Response mit Invoice-ID wird zurückgegeben
+
+== Cross-Module Communication via Events
+
+Zeigt die asynchrone Kommunikation zwischen Modulen.
+
+[plantuml, runtime-events, svg]
+----
+@startuml
+participant "Users Module" as U
+participant "EventPublisher" as EP
+participant "Event Store\n(optional)" as ES
+participant "Event Subscriber\n(Invoices)" as SUB
+participant "Invoices Module" as I
+
+U -> U: Benutzer registriert
+activate U
+
+U -> EP: PublishAsync(UserRegisteredEvent)
+activate EP
+
+EP -> ES: Speichere Event (optional)
+activate ES
+ES --> EP: OK
+deactivate ES
+
+EP -> SUB: OnUserRegistered(event)
+activate SUB
+
+SUB -> I: Initialisiere Standard-Absender
+activate I
+I -> I: Erstelle Default Sender für User
+I --> SUB: OK
+deactivate I
+
+SUB --> EP: Handled
+deactivate SUB
+
+EP --> U: OK
+deactivate EP
+deactivate U
+
+@enduml
+----
+
+=== Beschreibung
+
+1. Users Module publiziert Domain Event
+2. EventPublisher verteilt Event an alle Subscriber
+3. Optional: Event wird persistent gespeichert
+4. Invoices Module erhält Event asynchron
+5. Invoices Module reagiert mit eigener Geschäftslogik
+
+*Vorteile:*
+
+* Lose Kopplung zwischen Modulen
+* Asynchrone Verarbeitung
+* Erweiterbar ohne Änderung am Publisher

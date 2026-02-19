@@ -122,3 +122,10 @@ The project includes several key configuration files that standardize developmen
 - **Directory.Packages.props**: Centralizes NuGet package version management
   - Ensures consistent package versions across all projects
   - Simplifies updates by changing versions in a single location
+
+### Documentation
+```bash
+# Generate architecture documentation (requires docToolchain)
+./docs/dtcw generateHTML
+./docs/dtcw generatePDF
+```
